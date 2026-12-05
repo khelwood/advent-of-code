@@ -61,15 +61,16 @@ def main():
                 value = button(value)
             found.add(value)
     print(sum(found))
-    found = {0}
-    numfound = 0
-    while len(found) > numfound:
-        numfound = len(found)
-        for num in list(found):
+    found = set()
+    newfound = {0}
+    while newfound:
+        found |= newfound
+        newfound = set()
+        for num in found:
             for button in buttons:
                 new = button(num)
-                if new <= 9999:
-                    found.add(new)
+                if new <= 9999 and new not in found:
+                    newfound.add(new)
     print(sum(found))
 
 if __name__ == '__main__':
