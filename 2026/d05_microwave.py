@@ -65,8 +65,9 @@ def main():
     newfound = {0}
     while newfound:
         found |= newfound
+        last = newfound
         newfound = set()
-        for num in found:
+        for num in last:
             for button in buttons:
                 new = button(num)
                 if new <= 9999 and new not in found:
