@@ -2,6 +2,7 @@
 
 import sys
 import re
+import z3
 
 from typing import NamedTuple
 
@@ -12,7 +13,7 @@ IS_BETWEEN = re.compile(r'(\w+) is between (\w+) and (\w+)')
 class Offset(NamedTuple):
     target: str
     source: str
-    offset: tuple[int,int]
+    offset: complex
 
 class Between(NamedTuple):
     middle: str
@@ -22,13 +23,13 @@ class Between(NamedTuple):
 def parse_line(line, positions, relations):
     if m := re.fullmatch(IS_AT, line):
         name = m.group(1)
-        pos = tuple(int(m.group(i)) for i in (2,3))
-        positions[name] = pos
+        x,y = (int(m.group(i)) for i in (2,3))
+        positions[name] = complex(x,y)
     elif m := re.fullmatch(IS_FROM, line):
         name = m.group(1)
-        offset = tuple(int(m.group(i)) for i in (2,3))
+        x,y = (int(m.group(i)) for i in (2,3))
         other = m.group(4)
-        relations.append(Offset(name, other, offset))
+        relations.append(Offset(name, other, complex(x,y)))
     elif m := re.fullmatch(IS_BETWEEN, line):
         name = m.group(1)
         first,second = map(m.group, (2,3))
@@ -43,21 +44,6 @@ def read_input():
         parse_line(line, entries, relations)
     return entries, relations
 
-def subp(a,b):
-    ax,ay = a
-    bx,by = b
-    return (ax-bx, ay-by)
-
-def addp(a,b):
-    ax,ay = a
-    bx,by = b
-    return (ax+bx, ay+by)
-
-def midp(a,b):
-    ax,ay = a
-    bx,by = b
-    return ((ax+bx)//2, (ay+by)//2)
-
 def refine(entries, relations):
     keep = []
     num_known = len(entries)
@@ -69,9 +55,9 @@ def refine(entries, relations):
                 keep.append(r)
             else:
                 if tg is None:
-                    entries[r.target] = addp(sc, r.offset)
+                    entries[r.target] = sc + r.offset
                 elif sc is None:
-                    entries[r.source] = subp(tg, r.offset)
+                    entries[r.source] = tg - r.offset
         else:
             a = entries.get(r.first)
             b = entries.get(r.middle)
@@ -80,19 +66,45 @@ def refine(entries, relations):
                 keep.append(r)
             else:
                 if a is None:
-                    entries[r.first] = addp(b,subp(b,c))
+                    entries[r.first] = b + b - c
                 elif b is None:
-                    entries[r.middle] = midp(a,c)
+                    entries[r.middle] = (a+c)/2
                 elif c is None:
-                    entries[r.second] = addp(b,subp(b,a))
+                    entries[r.second] = b + b - a
     relations[:] = keep
     return len(entries) > num_known
+
+def solve(entries, relations):
+    def var(name, _cache={}):
+        v = _cache.get(name)
+        if v is None:
+            v = _cache[name] = z3.Complex(name)
+        return v
+    sol = z3.Solver()
+    for k,v in entries.items():
+        sol.add(var(k)==v)
+    for r in relations:
+        if isinstance(r, Offset):
+            src = var(r.source)
+            tgt = var(r.target)
+            sol.add(src+r.offset==tgt)
+        else:
+            a,b,c = map(var, (r.first, r.middle, r.second))
+            sol.add(a+c==b+b)
+    assert sol.check()==z3.sat
+    return sol.model()
 
 def main():
     entries, relations = read_input()
     while refine(entries, relations):
         pass
-    print('%s,%s'%entries['SHOVEL'])
+    shovel = entries['SHOVEL']
+    print('%d,%d'%(shovel.real, shovel.imag))
+    model = solve(entries, relations)
+    z = z3.Complex('X')
+    zre = model.evaluate(z.real_part()).as_long()
+    zim = model.evaluate(z.imag_part()).as_long()
+    print('%d,%d'%(zre, zim))
 
 if __name__ == '__main__':
     main()
