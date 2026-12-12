@@ -89,66 +89,39 @@ def combine_itervals(inte1, inte2):
     pl,pu,pc = inte1
     l,u,c = inte2
     if pl==l and pu==u:
-        yield (pl,pu,c+pc) #full overlap
-        return
+        return [(pl,pu,c+pc)] #full overlap
     if pl==l:
         assert pu < u
-        yield (pl,pu,c+pc)
-        yield (pu+1,u,c)
-        return
+        return [(pl,pu,c+pc), (pu+1,u,c)]
     assert pl < l
     if l==pu and c==pc:
-        yield (pl,u,c) #perfect join
-        return
+        return [(pl,u,c)] #perfect join
     if l >= pu: # disjoint
-        yield inte1
-        yield inte2
-        return
+        return None # signal no change
     if u==pu:
-        yield (pl,l-1,pc)
-        yield (l,u,pc+c)
-        return
-    if u < pu:
-        # fully contained
-        yield (pl,l-1,pc)
-        yield (l,u,pc+c)
-        yield (u+1,pu,pc)
-        return
+        return [(pl,l-1,pc),(l,u,pc+c)]
+    if u < pu: # fully contained
+        return [(pl,l-1,pc), (l,u,pc+c), (u+1,pu,pc)]
     # venn overlap
-    yield (pl, l-1, pc)
-    yield (l,pu,pc+c)
-    yield (pu+1,u,c)
-
-def disjoint(inte1, inte2):
-    if inte2 < inte1:
-        inte1, inte2 = inte2, inte1
-    pl,pu,pc = inte1
-    l,u,c = inte2
-    return (l != pl and (l > pu or l==pu and c!=pc))
-
-def adj_pairs(seq):
-    if not seq:
-        return
-    it = iter(seq)
-    last = next(it)
-    for cur in it:
-        yield (last,cur)
-        last = cur
+    return [(pl, l-1, pc), (l,pu,pc+c), (pu+1,u,c)]
 
 def sanitise_intervals(intervals):
     intervals.sort()
     any_change = True
     while any_change:
         any_change = False
-        for i in range(len(intervals)-1):
+        i = 0
+        while i + 1 < len(intervals):
             inte1 = intervals[i]
             inte2 = intervals[i+1]
-            if not disjoint(inte1, inte2):
-                combined = list(combine_itervals(inte1, inte2))
+            combined = combine_itervals(inte1, inte2)
+            if combined is None:
+                i += 1
+            else:
                 intervals[i:i+2] = combined
-                # print(f"(sanitising {inte1}, {inte2} to {combined})")
+                if len(combined) > 1:
+                    i += len(combined)-1
                 any_change = True
-                break
     return intervals
 
 def execute_interval(statements, interval):
